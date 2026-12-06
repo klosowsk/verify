@@ -1,0 +1,13 @@
+#!/bin/sh
+# Entrypoint of a sandbox: Docker on an ext4 loop image in /work (overlay2 doesn't work on the shared virtiofs
+# filesystems of a Kata VM, and the image's own /var/lib/docker volume is one of them), started here so its
+# containers land in this container's cgroup.
+set -e
+mkdir -p /data /work
+if ! grep -q ' /data ext4 ' /proc/mounts; then
+  truncate -s "${VERIFY_DISK:-60G}" /work/docker.img
+  mkfs.ext4 -q -F /work/docker.img
+  mount -o loop /work/docker.img /data
+fi
+# MTU: the pod network is 1450; Docker's 1500 default stalls big downloads inside builds (daemon.json).
+exec dockerd-entrypoint.sh dockerd --data-root /data/docker >/var/log/dockerd.log 2>&1

@@ -1,0 +1,20 @@
+name: Release
+# A tag v* builds verify for Linux and macOS and attaches the binaries to its GitHub release.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bunx tsc --noEmit -p .
+      - run: VERSION=${GITHUB_REF_NAME} bin/build release
+      - run: gh release create "$GITHUB_REF_NAME" dist/verify-* --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
