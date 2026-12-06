@@ -153,8 +153,12 @@ async function boot(c: Contract, sb: Sandbox, kind: string, ttl: number) {
   return secs(t);
 }
 
-const inside = (cfg: Cfg, args: string[]) =>
-  `cd /work/src && VERIFY_INSIDE=1 VERIFY_ON=local ${cfg.cache ? `VERIFY_CACHE=${q(cfg.cache)} ` : ""}verify ${args.map(q).join(" ")}`;
+const inside = (cfg: Cfg, args: string[]) => {
+  const env = ["VERIFY_INSIDE=1", "VERIFY_ON=local"];
+  if (cfg.buildkit) env.push(`VERIFY_BUILDKIT=${q(cfg.buildkit)}`);
+  else if (cfg.cache) env.push(`VERIFY_CACHE=${q(cfg.cache)}`);
+  return `cd /work/src && ${env.join(" ")} verify ${args.map(q).join(" ")}`;
+};
 
 // Deletes the sandbox however the run ends: success, failure, Ctrl-C, or a stream that stalls and would let the
 // process exit quietly (an interval keeps it alive; beforeExit catches the rest).

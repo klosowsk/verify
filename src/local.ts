@@ -25,35 +25,40 @@ function toBuild(c: Contract, extra: string[]) {
   return [...new Set([...c.build, ...extra.filter((s) => c.built.has(s))])];
 }
 
-// VERIFY_CACHE=<registry>/<path>: build with BuildKit's registry cache there (one ref per app and service), so a
-// fresh machine (a sandbox) starts from the layers the last run made instead of from nothing.
-async function cacheFiles(c: Contract, services: string[]): Promise<string[]> {
-  const cache = process.env.VERIFY_CACHE;
-  if (!cache) return [];
+// Which BuildKit builds, set by the opensandbox target inside a sandbox (both are optional; default: Docker's own):
+//   VERIFY_BUILDKIT=tcp://host:port  a shared, long-lived BuildKit: its cache survives between sandboxes
+//   VERIFY_CACHE=<registry>/<path>   a BuildKit of the sandbox's own, with its cache kept in a registry
+// Returns the extra compose files and environment for `docker compose build`.
+async function builder(c: Contract, services: string[]): Promise<{ files: string[]; env: Record<string, string> }> {
+  const remote = process.env.VERIFY_BUILDKIT, cache = process.env.VERIFY_CACHE;
+  if (!remote && !cache) return { files: ["-f", c.file], env: {} };
   if (await run(["docker", "buildx", "inspect", "verify"], { quiet: true })) {
-    const cfg = existsSync("/etc/verify/buildkitd.toml") ? ["--buildkitd-config", "/etc/verify/buildkitd.toml"] : [];
-    await run(["docker", "buildx", "create", "--name", "verify", "--driver", "docker-container", "--driver-opt", "network=host", ...cfg, "--bootstrap"], { quiet: true });
+    const create = remote
+      ? ["--driver", "remote", remote]
+      : ["--driver", "docker-container", "--driver-opt", "network=host",
+         ...(existsSync("/etc/verify/buildkitd.toml") ? ["--buildkitd-config", "/etc/verify/buildkitd.toml"] : [])];
+    await run(["docker", "buildx", "create", "--name", "verify", ...create, "--bootstrap"], { quiet: true });
   }
-  process.env.BUILDX_BUILDER = "verify";
+  if (remote) return { files: ["-f", c.file], env: { BUILDX_BUILDER: "verify" } };
   const lines = ["services:"];
   for (const s of services) {
     const ref = `${cache}/${c.name}-${s}:cache`;
-    lines.push(`  ${s}:`, `    build:`, `      cache_from: ["type=registry,ref=${ref}"]`, `      cache_to: ["type=registry,ref=${ref},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true"]`);
+    lines.push(`  ${s}:`, `    build:`, `      cache_from: ["type=registry,ref=${ref}"]`,
+      `      cache_to: ["type=registry,ref=${ref},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true"]`);
   }
   const f = join(c.root, ".verify", "cache.compose.yaml");
   mkdirSync(join(c.root, ".verify"), { recursive: true });
   writeFileSync(f, lines.join("\n") + "\n");
-  return ["-f", c.file, "-f", f];
+  return { files: ["-f", c.file, "-f", f], env: { BUILDX_BUILDER: "verify" } };
 }
 
 async function build(c: Contract, project: string, services: string[]) {
   if (!services.length) return 0;
-  const files = await cacheFiles(c, services);
-  const b = (svcs: string[]) => files.length
-    ? run(["docker", "compose", ...files, ...c.profiles.flatMap((p) => ["--profile", p]), "build", ...svcs], { env: { ...env(project), BUILDX_BUILDER: "verify" }, cwd: c.root })
-    : dc(c, project, ["build", ...svcs]);
-  if (!c.serialBuild) return b(services);
-  for (const s of services) { const code = await b([s]); if (code) return code; }
+  const b = await builder(c, services);
+  const one = (svcs: string[]) =>
+    run(["docker", "compose", ...b.files, ...c.profiles.flatMap((p) => ["--profile", p]), "build", ...svcs], { env: { ...env(project), ...b.env }, cwd: c.root });
+  if (!c.serialBuild) return one(services);
+  for (const s of services) { const code = await one([s]); if (code) return code; }
   return 0;
 }
 

@@ -13,7 +13,8 @@ export type Config = {
     key?: string; // its API key, or
     key_cmd?: string; // a command that prints it
     image: string; // the runner image (runner/), pushed where the server can pull it
-    cache?: string; // <registry>/<path> for BuildKit's registry cache (builds reuse the last run's layers)
+    buildkit?: string; // tcp://host:port of a shared BuildKit the sandboxes build on (its cache outlives them)
+    cache?: string; // or <registry>/<path>: BuildKit's registry cache, when there is no shared BuildKit
     insecure_registries?: string[]; // plain-HTTP registries Docker and BuildKit inside may use (e.g. the cache's)
     cpu?: string;
     memory?: string;
