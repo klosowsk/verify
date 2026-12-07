@@ -20,6 +20,10 @@ export type Config = {
     memory?: string;
     ttl_minutes?: number;
   };
+  android?: {
+    pod: string; // a pod manifest for the emulator, NAME where its name goes (verify creates and deletes it)
+    namespace?: string;
+  };
 };
 
 export function config(): Config {

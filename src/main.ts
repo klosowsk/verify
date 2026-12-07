@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { config, TARGETS, type Target } from "./config";
 import { load, pickSuites } from "./contract";
+import * as android from "./android";
 import * as local from "./local";
 import * as opensandbox from "./opensandbox";
 import { die, has, q, say } from "./util";
@@ -20,7 +21,7 @@ const HELP = `verify ${version} — a whole, throwaway copy of this app, tested
   verify down                      remove it
   verify logs [service…] [-f]      its logs
   verify exec <service> <cmd…>     a command in one of its services
-  verify device <name> [args…]     a device the app declares (android, windows, mac)
+  verify device <name> [up|down]   a device the app declares (android built in; others by script)
   verify suites                    the app's suites and how to sign in
   verify ls                        what is running, here and on OpenSandbox
   verify doctor                    what this machine has and lacks
@@ -102,12 +103,14 @@ async function main(): Promise<number> {
     }
 
     case "device": {
-      // A device is, for now, the app's own script (x-verify.devices.<name>.script), run against its copy.
+      // android is built in (android.ts); any device can also be the app's own script (devices.<name>.script).
       const c = load(root());
       const name = argv.shift();
       const d = name ? c.devices[name] : undefined;
-      if (!d?.script) die(`devices: ${Object.keys(c.devices).join(", ") || "none"} (verify device <name> [args…])`);
-      return spawnSync(`${c.root}/${d.script}`, argv, { cwd: c.root, stdio: "inherit" }).status ?? 1;
+      if (!d) die(`devices: ${Object.keys(c.devices).join(", ") || "none"} (verify device <name> [up|down] [args…])`);
+      if (d.script) return spawnSync(`${c.root}/${d.script}`, argv, { cwd: c.root, stdio: "inherit" }).status ?? 1;
+      if (name === "android") return android.device(c, cfg.android, argv);
+      return die(`devices.${name} needs a script`);
     }
 
     case "suites": {

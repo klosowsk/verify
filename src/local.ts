@@ -6,7 +6,7 @@ import { cksum, out, run, say, secs, step } from "./util";
 
 export type Result = { app: string; on: string; ok: boolean; seconds: number; phases: { name: string; ok: boolean; seconds: number }[] };
 
-const env = (project: string) => ({ COMPOSE_PROJECT_NAME: project, VERIFY_IMAGE: project, COMPOSE_PROGRESS: "quiet" });
+const env = (project: string) => ({ COMPOSE_PROJECT_NAME: project, VERIFY_IMAGE: project, COMPOSE_PROGRESS: process.env.VERIFY_PROGRESS ?? "quiet" });
 const dc = (c: Contract, project: string, args: string[], extra: { tee?: string; quiet?: boolean } = {}) =>
   run(["docker", "compose", "-f", c.file, ...c.profiles.flatMap((p) => ["--profile", p]), ...args], { env: env(project), cwd: c.root, ...extra });
 const dcOut = (c: Contract, project: string, args: string[]) =>
@@ -123,6 +123,10 @@ export async function up(c: Contract): Promise<Up> {
   writeFileSync(join(c.root, ".verify", "up.json"), JSON.stringify(u, null, 2));
   return u;
 }
+
+// The host port where `network` publishes a port of the copy (e.g. 3003 → 32771), or "" if it doesn't.
+export const publishedPort = (c: Contract, project: string, port: number) =>
+  dcOut(c, project, ["port", c.network, String(port)]).split(":").pop() ?? "";
 
 export async function down(c: Contract) {
   await clean(c, upProject(c));

@@ -13,7 +13,7 @@ verify e2e -g "signs in"          # one suite; what follows goes to it (here, to
 verify critical --on opensandbox  # somewhere else
 verify up                         # leave one running, with a browser: playwright-cli attach --cdp=…
 verify logs api                   # …its logs; verify exec api <cmd>; verify down
-verify device android             # a device the app declares, against its copy
+verify device android             # the app on a throwaway Android emulator, against its copy
 verify suites · verify ls · verify doctor · --json
 ```
 
@@ -47,8 +47,19 @@ x-verify:
     critical: { extends: e2e, add-args: [--grep, "@critical"] }   # a variant of another suite
   default: [smoke, e2e]      # what plain `verify` runs (default: every suite that doesn't extend another)
   devices:
-    android: { script: bin/verify-mobile }        # verify device android [args] runs it from the repo root
+    android:                 # verify device android [up|down]: a throwaway emulator against this copy
+      app: bin/mobile-apk path                    # prints the APK to install
+      reach: [3003, 9000]                         # ports of the copy the phone sees on its localhost (adb reverse)
+      dev-server:                                 # optional, run here from the checkout (e.g. Metro)
+        cwd: apps/mobile
+        run: npx expo start --dev-client --port {port} --localhost
+        ready: /apps/mobile/index.bundle?platform=android&dev=true
+      flows: apps/mobile/.maestro                 # Maestro flows to run
+      flow-env: { METRO_URL: "{dev-server-url-encoded}" }   # also {port}, {dev-server-url}
+    windows: { script: scripts/windows-test.sh }  # any other device: the app's own script, from the repo root
 ```
+
+Placeholders use braces, not `$VARS`: compose interpolates `$` everywhere in the file, `x-` blocks included.
 
 Arguments are read like this: suite names first (`all` means the defaults), then everything else goes to the suites
 with `args: true`. `--` ends the suite names. So `verify all --grep @critical` runs the defaults and passes the grep to
@@ -82,12 +93,19 @@ on = "local"                       # default target; VERIFY_ON or --on override 
 api = "https://sandboxes.example.com/v1"
 key_cmd = "pass show opensandbox"  # or key = "…"
 image = "registry.example.com/verify-runner:v0.1.0"
-cache = "registry.example.com/verify-cache"
+buildkit = "tcp://buildkitd.example.svc:1234"   # a shared BuildKit; or cache = "<registry>/verify-cache"
 insecure_registries = []           # plain-HTTP registries (e.g. the cache's) Docker and BuildKit may use inside
 cpu = "4"
 memory = "8Gi"
 ttl_minutes = 60
+
+[android]                          # for verify device android
+pod = "~/.config/verify/android-emulator.yaml"   # the emulator pod (NAME is replaced); needs kubectl, adb, maestro
+namespace = "android"
 ```
+
+The device itself is infrastructure, so it lives here and not in the app: an emulator pod with `/dev/kvm` and adb on
+port 5555, e.g. [docker-android](https://github.com/budtmo/docker-android).
 
 ## In CI
 

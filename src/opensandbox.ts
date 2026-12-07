@@ -41,16 +41,25 @@ export class Sandbox {
       timeout: ttlMinutes * 60,
       metadata: { tool: "verify", host: hostname(), ...meta },
     };
-    const r: any = await (await this.api("/sandboxes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
-    this.id = r.id;
-    for (let i = 0; i < 180; i++) {
+    try {
+      const r: any = await (await this.api("/sandboxes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+      this.id = r.id;
+    } catch (e) {
+      // The server gives up after a minute when the sandbox can't be scheduled yet (a full quota: other runs), but the
+      // sandbox stays and starts when there is room. So wait in line instead of failing.
+      const id = String((e as Error).message).match(/POD_READY_TIMEOUT.*sandbox ([0-9a-f-]{36})/)?.[1];
+      if (!id) throw e;
+      this.id = id;
+      say("  waiting for room (other runs are using the quota)…");
+    }
+    for (let i = 0; i < 900; i++) {
       const s: any = await (await this.api(`/sandboxes/${this.id}`)).json();
       const st = s.status?.state;
       if (st === "Running") return;
       if (st === "Failed" || st === "Terminated") throw new Error(`sandbox ${this.id} ${st}: ${s.status?.message ?? ""}`);
       await Bun.sleep(1000);
     }
-    throw new Error(`sandbox ${this.id} not running after 3 min`);
+    throw new Error(`sandbox ${this.id} not running after 15 min`);
   }
 
   async delete() {
@@ -155,6 +164,7 @@ async function boot(c: Contract, sb: Sandbox, kind: string, ttl: number) {
 
 const inside = (cfg: Cfg, args: string[]) => {
   const env = ["VERIFY_INSIDE=1", "VERIFY_ON=local"];
+  if (process.env.VERIFY_PROGRESS) env.push(`VERIFY_PROGRESS=${q(process.env.VERIFY_PROGRESS)}`); // e.g. plain: every build step
   if (cfg.buildkit) env.push(`VERIFY_BUILDKIT=${q(cfg.buildkit)}`);
   else if (cfg.cache) env.push(`VERIFY_CACHE=${q(cfg.cache)}`);
   return `cd /work/src && ${env.join(" ")} verify ${args.map(q).join(" ")}`;
