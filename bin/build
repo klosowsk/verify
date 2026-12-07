@@ -3,7 +3,9 @@
 #   bin/build                  dist/verify for this machine
 #   bin/build release          dist/verify-{linux,darwin}-{x64,arm64} and dist/verify-linux-x64-musl
 #   bin/build image <registry> the runner image (runner/), pushed as <registry>/verify-runner:<version> with crane,
-#                              which needs no Docker registry config (plain-HTTP registries work with --insecure)
+#                              which needs no Docker registry config (plain-HTTP registries work with --insecure).
+#                              Prints it with its digest: put that in the config, so nodes never run a stale copy
+#                              of a tag pushed twice.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 V=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
@@ -19,7 +21,7 @@ case "${1:-}" in
     trap 'rm -f runner/verify /tmp/verify-runner-$V.tar' EXIT
     docker build -q -t "verify-runner:$V" runner >/dev/null
     docker save "verify-runner:$V" -o "/tmp/verify-runner-$V.tar"
-    crane push --insecure "/tmp/verify-runner-$V.tar" "$R/verify-runner:$V" >/dev/null 2>&1
-    echo "$R/verify-runner:$V" ;;
-  *) sed -n '2,6p' "$0"; exit 2 ;;
+    D=$(crane push --insecure "/tmp/verify-runner-$V.tar" "$R/verify-runner:$V" 2>/dev/null)
+    echo "$R/verify-runner:$V@${D#*@}" ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

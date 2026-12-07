@@ -9,5 +9,7 @@ if ! grep -q ' /data ext4 ' /proc/mounts; then
   mkfs.ext4 -q -F /work/docker.img
   mount -o loop /work/docker.img /data
 fi
-# MTU: the pod network is 1450; Docker's 1500 default stalls big downloads inside builds (daemon.json).
+# MTU: the pod network is 1450; Docker's 1500 default stalls big downloads in the app's containers.
+mkdir -p /etc/docker
+echo '{"mtu": 1400, "default-network-opts": {"bridge": {"com.docker.network.driver.mtu": "1400"}}}' > /etc/docker/daemon.json
 exec dockerd-entrypoint.sh dockerd --data-root /data/docker >/var/log/dockerd.log 2>&1

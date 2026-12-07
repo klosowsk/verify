@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 export const say = (s: string) => process.stderr.write(s + "\n");
 export const step = (s: string) => say(`▶ ${s}`);
@@ -30,3 +31,13 @@ export const has = (bin: string) => spawnSync("sh", ["-c", `command -v ${bin}`])
 export const q = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 export const secs = (t0: number) => Math.round((Date.now() - t0) / 100) / 10;
 export const cksum = (s: string) => out(["sh", "-c", `printf '%s\\n' ${q(s)} | cksum | cut -d' ' -f1`]);
+
+// .verify/ holds a run's results, replaced by the next run, and in .verify/up/ the state of what is left running
+// (verify up, a device), which a run never touches: several commands can work on one checkout at once.
+export const resultsDir = (root: string) => join(root, ".verify");
+export const stateDir = (root: string) => join(root, ".verify", "up");
+export function clearResults(root: string) {
+  const dir = resultsDir(root);
+  mkdirSync(dir, { recursive: true });
+  for (const f of readdirSync(dir)) if (f !== "up") rmSync(join(dir, f), { recursive: true, force: true });
+}

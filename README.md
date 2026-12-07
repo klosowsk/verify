@@ -3,9 +3,10 @@
 Builds, starts and tests a whole throwaway copy of an app from its checkout, then removes it.
 
 The app says **how**: its `compose.test.yaml`, plus an `x-verify` block in it. The machine says **where**, in
-`~/.config/verify/config.toml`: this machine's Docker (`local`), or a sandbox on an
-[OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) server (`opensandbox`), a microVM with its own Docker.
-People, CI and coding agents run the same command and get the same results in `.verify/`.
+`~/.config/verify/config.toml`: an *environment* for the copy (this machine's Docker, `local`, or a sandbox on an
+[OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) server, `opensandbox`) and who provides the *devices*
+the app's clients run on (an Android emulator on Kubernetes…). People, CI and coding agents run the same command and
+get the same results in `.verify/`.
 
 ```sh
 verify                            # the app's default suites: build, start, test, remove
@@ -13,7 +14,7 @@ verify e2e -g "signs in"          # one suite; what follows goes to it (here, to
 verify critical --on opensandbox  # somewhere else
 verify up                         # leave one running, with a browser: playwright-cli attach --cdp=…
 verify logs api                   # …its logs; verify exec api <cmd>; verify down
-verify device android             # the app on a throwaway Android emulator, against its copy
+verify device android             # the app on a throwaway Android emulator, against its copy (wherever it runs)
 verify suites · verify ls · verify doctor · --json
 ```
 
@@ -68,48 +69,66 @@ e2e, and `verify e2e -- smoke` runs e2e with the argument `smoke`.
 Nothing in the contract names a machine, a cluster or an address, so it belongs in a public repo as much as a private
 one. An app's `bin/verify` can stay, as one line: `exec verify "$@"`.
 
-## Targets
+## Environments
+
+An environment builds, starts, tests and removes copies (`src/environments/environment.ts`); each one is a file next
+to it. Adding one is implementing that interface, nothing else changes.
 
 **local** runs `docker compose` here. Project names are unique per run (`<name>-verify-<pid>`) and per checkout for
 `up` (`<name>-qa-<hash of the path>`), so parallel runs and several checkouts never collide. Everything, images
 included, is removed at the end, also when a suite fails.
 
 **opensandbox** creates a sandbox from the runner image (`runner/`), sends the checkout (`git ls-files`: tracked and
-new files, never ignored ones such as `.env.local`), runs verify inside with the local target, brings `.verify/` back
-and deletes the sandbox, also on failure or Ctrl-C. With `cache` set, builds use BuildKit's registry cache, so a new
-sandbox starts from the layers of the last run. `up` leaves the sandbox running until its TTL and relays the
-browser's CDP to the address the server gives for it.
+new files, never ignored ones such as `.env.local`), runs verify inside with the local environment, brings `.verify/` back
+and deletes the sandbox, also on failure or Ctrl-C. Sandboxes, commands and files go through OpenSandbox's SDK. With
+`buildkit` set, builds run on a shared BuildKit, so a new sandbox starts from the cache of the last run. `up` leaves
+the sandbox running until its TTL; the copy's ports, the browser's included, are reached at the addresses the server
+gives for them, through its [ingress gateway](https://github.com/opensandbox-group/OpenSandbox/blob/main/docs/architecture/network/ingress.md)
+(host routes: `<sandbox>-<port>.<domain>`).
 
 The OpenSandbox server must allow privileged sandboxes (Docker runs inside). On Kata, the privilege stays inside the
 microVM. `runner/verify-runner` holds what Docker needs there: an ext4 loop disk, MTU 1400, dockerd started by the
 entrypoint.
 
+## Devices
+
+A device runs the app's client against a copy (`src/devices/device.ts`): `verify device <name>` gets one, installs
+the app, runs its flows and removes everything; `up` leaves it. A device reaches the copy only through its
+environment, so the same device works with a local copy or a sandbox. The app says what to do on it (`x-verify`
+`devices`); the machine says who provides it (`[devices.<name>] provider`):
+
+| device | provider | what it is |
+|---|---|---|
+| android | `kubernetes` | an emulator pod, e.g. [docker-android](https://github.com/budtmo/docker-android) (needs `/dev/kvm` on the node), driven with adb and [Maestro](https://maestro.dev) from here |
+| any | the app's `script` | `devices.<name>.script`, e.g. a Windows VM the app drives itself |
+
 ## Config
 
 ```toml
-on = "local"                       # default target; VERIFY_ON or --on override it
+on = "local"                       # default environment; VERIFY_ON or --on override it
 
 [opensandbox]
 api = "https://sandboxes.example.com/v1"
 key_cmd = "pass show opensandbox"  # or key = "…"
-image = "registry.example.com/verify-runner:v0.1.0"
-buildkit = "tcp://buildkitd.example.svc:1234"   # a shared BuildKit; or cache = "<registry>/verify-cache"
-insecure_registries = []           # plain-HTTP registries (e.g. the cache's) Docker and BuildKit may use inside
+image = "registry.example.com/verify-runner:v0.3.0@sha256:…"   # as bin/build image prints it
+buildkit = "tcp://buildkitd.example.svc:1234"   # a shared BuildKit: its cache outlives the sandboxes
+# server_proxy = true              # for a server without an ingress gateway: reach sandboxes through the server
 cpu = "4"
 memory = "8Gi"
 ttl_minutes = 60
 
-[android]                          # for verify device android
+[devices.android]                  # for verify device android
+provider = "kubernetes"
 pod = "~/.config/verify/android-emulator.yaml"   # the emulator pod (NAME is replaced); needs kubectl, adb, maestro
 namespace = "android"
 ```
 
 The device itself is infrastructure, so it lives here and not in the app: an emulator pod with `/dev/kvm` and adb on
-port 5555, e.g. [docker-android](https://github.com/budtmo/docker-android).
+port 5555.
 
 ## In CI
 
-CI runners are throwaway already: use the local target.
+CI runners are throwaway already: use the local environment.
 
 ```yaml
 - run: curl -fsSL https://github.com/klosowsk/verify/releases/latest/download/verify-linux-x64 -o /usr/local/bin/verify && chmod +x /usr/local/bin/verify

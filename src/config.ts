@@ -3,27 +3,20 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const TARGETS = ["local", "opensandbox"] as const;
-export type Target = (typeof TARGETS)[number];
-
 export type Config = {
-  on: Target; // the default target; VERIFY_ON or --on override it
+  on: string; // the default environment; VERIFY_ON or --on override it
   opensandbox?: {
     api: string; // http(s)://<server>/v1 of an OpenSandbox server that allows privileged sandboxes
     key?: string; // its API key, or
     key_cmd?: string; // a command that prints it
     image: string; // the runner image (runner/), pushed where the server can pull it
     buildkit?: string; // tcp://host:port of a shared BuildKit the sandboxes build on (its cache outlives them)
-    cache?: string; // or <registry>/<path>: BuildKit's registry cache, when there is no shared BuildKit
-    insecure_registries?: string[]; // plain-HTTP registries Docker and BuildKit inside may use (e.g. the cache's)
+    server_proxy?: boolean; // reach sandboxes through the server, for servers without an ingress gateway
     cpu?: string;
     memory?: string;
     ttl_minutes?: number;
   };
-  android?: {
-    pod: string; // a pod manifest for the emulator, NAME where its name goes (verify creates and deletes it)
-    namespace?: string;
-  };
+  devices?: Record<string, { provider: string; [setting: string]: unknown }>; // [devices.android] provider = "kubernetes"…
 };
 
 export function config(): Config {

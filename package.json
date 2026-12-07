@@ -9,6 +9,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@alibaba-group/opensandbox": "1.3.0",
     "yaml": "^2.9.1"
   },
   "scripts": {
