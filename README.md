@@ -128,10 +128,11 @@ port 5555.
 
 ## In CI
 
-CI runners are throwaway already: use the local environment.
+CI runners are throwaway already: use the local environment. The action puts the release it is tagged at on the PATH
+(Linux and macOS, x64 and arm64).
 
 ```yaml
-- run: curl -fsSL https://github.com/klosowsk/verify/releases/latest/download/verify-linux-x64 -o /usr/local/bin/verify && chmod +x /usr/local/bin/verify
+- uses: klosowsk/verify@v0.3.1
 - run: bin/verify critical
 - uses: actions/upload-artifact@v4
   if: failure()

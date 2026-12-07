@@ -1,0 +1,30 @@
+name: verify
+description: Puts the verify tool on the PATH, so a job can build, start and test a throwaway copy of the app (bin/verify).
+branding: { icon: check-circle, color: green }
+inputs:
+  version:
+    description: A release tag (v0.3.1), or "latest". Default, the tag this action is used at (klosowsk/verify@v0.3.1).
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WANT: ${{ inputs.version }}
+        REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        v=${WANT:-$REF}
+        case "$v" in v[0-9]*) url=https://github.com/klosowsk/verify/releases/download/$v ;; *) url=https://github.com/klosowsk/verify/releases/latest/download ;; esac
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) f=verify-linux-x64; ldd --version 2>&1 | grep -qi musl && f=verify-linux-x64-musl ;;
+          Linux-ARM64) f=verify-linux-arm64 ;;
+          macOS-X64) f=verify-darwin-x64 ;;
+          macOS-ARM64) f=verify-darwin-arm64 ;;
+          *) echo "::error::verify has no build for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
+        esac
+        dir="$RUNNER_TEMP/verify-bin"; mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/verify" "$url/$f"
+        chmod +x "$dir/verify"
+        echo "$dir" >> "$GITHUB_PATH"
+        "$dir/verify" --version
