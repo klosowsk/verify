@@ -140,15 +140,27 @@ port 5555.
 ## In CI
 
 CI runners are throwaway already: use the local environment. The action puts the release it is tagged at on the PATH
-(Linux and macOS, x64 and arm64).
+(Linux and macOS, x64 and arm64). One way that keeps deploys fast: a manual workflow, run when a clean machine's word is
+wanted (`gh workflow run verify.yml --ref <branch>`), while people and agents run `verify` before calling a change done.
 
 ```yaml
-- uses: klosowsk/verify@v0.4.0
-- run: bin/verify critical
-- uses: actions/upload-artifact@v4
-  if: failure()
-  with: { name: verify, path: .verify, include-hidden-files: true }
+on:
+  workflow_dispatch:
+    inputs: { args: { description: "suites, then their arguments", default: "" } }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: klosowsk/verify@v0.4.0
+      - run: bin/verify $ARGS
+        env: { ARGS: "${{ inputs.args }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: verify, path: .verify, include-hidden-files: true }
 ```
+
+Devices need the machine's config (where the emulator or the Mac is), so they run where that config is, not in CI.
 
 ## Building
 
