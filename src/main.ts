@@ -20,7 +20,8 @@ const HELP = `verify ${version} — a whole, throwaway copy of this app, tested
   verify down                      remove it
   verify logs [service…] [-f]      its logs
   verify exec <service> <cmd…>     a command in one of its services
-  verify device <name> [up|down]   the app on a device it declares (android, or the app's own script)
+  verify device <name> [up|down]   the app on a device it declares (android, mac, or the app's own script)
+  verify device <name> exec <cmd…> a command on the device that's up (mac)
   verify suites                    the app's suites and how to sign in
   verify ls                        what is running, in every environment
   verify doctor                    what this machine has and lacks
@@ -96,7 +97,7 @@ async function main(): Promise<number> {
       const name = argv.shift();
       const spec = name ? c.devices[name] : undefined;
       if (!spec) die(`devices: ${Object.keys(c.devices).join(", ") || "none"} (verify device <name> [up|down] [args…])`);
-      const mode = argv[0] === "up" || argv[0] === "down" ? argv.shift()! : "run";
+      const mode = ["up", "down", "exec"].includes(argv[0]) ? argv.shift()! : "run";
       const env = current(c, cfg)?.env ?? environment(on, cfg);
       const ctx: DeviceContext = {
         c, name: name!, spec, env,
@@ -115,6 +116,11 @@ async function main(): Promise<number> {
         },
       };
       const d = device(name!, spec, cfg);
+      if (mode === "exec") {
+        if (!d.exec) die(`${name} has no exec`);
+        if (!argv.length) die(`verify device ${name} exec <command…>`);
+        return d.exec!(ctx, argv);
+      }
       return mode === "up" ? d.up(ctx) : mode === "down" ? d.down(ctx) : d.run(ctx, argv);
     }
 

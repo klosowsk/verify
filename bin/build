@@ -21,7 +21,8 @@ case "${1:-}" in
     trap 'rm -f runner/verify /tmp/verify-runner-$V.tar' EXIT
     docker build -q -t "verify-runner:$V" runner >/dev/null
     docker save "verify-runner:$V" -o "/tmp/verify-runner-$V.tar"
-    D=$(crane push --insecure "/tmp/verify-runner-$V.tar" "$R/verify-runner:$V" 2>/dev/null)
+    command -v crane >/dev/null || { echo "bin/build image needs crane (go-containerregistry)" >&2; exit 1; }
+    D=$(crane push --insecure "/tmp/verify-runner-$V.tar" "$R/verify-runner:$V")
     echo "$R/verify-runner:$V@${D#*@}" ;;
   *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

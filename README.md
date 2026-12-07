@@ -57,6 +57,9 @@ x-verify:
         ready: /apps/mobile/index.bundle?platform=android&dev=true
       flows: apps/mobile/.maestro                 # Maestro flows to run
       flow-env: { METRO_URL: "{dev-server-url-encoded}" }   # also {port}, {dev-server-url}
+    mac:                     # verify device mac [up|exec|down]: a throwaway Mac with this checkout
+      setup: scripts/mac-test.sh up               # first, on the fresh Mac
+      run: scripts/mac-test.sh e2e                # verify device mac [args…]; .verify/ comes back
     windows: { script: scripts/windows-test.sh }  # any other device: the app's own script, from the repo root
 ```
 
@@ -100,6 +103,7 @@ environment, so the same device works with a local copy or a sandbox. The app sa
 | device | provider | what it is |
 |---|---|---|
 | android | `kubernetes` | an emulator pod, e.g. [docker-android](https://github.com/budtmo/docker-android) (needs `/dev/kvm` on the node), driven with adb and [Maestro](https://maestro.dev) from here |
+| mac | `tart` | a throwaway clone of a prepared macOS VM ([Tart](https://tart.run), on a Mac reached over SSH): the checkout is copied there, the app's `setup` and `run` commands run in it, `.verify/` comes back; `verify device mac exec <cmd…>` while one is up |
 | any | the app's `script` | `devices.<name>.script`, e.g. a Windows VM the app drives itself |
 
 ## Config
@@ -110,7 +114,7 @@ on = "local"                       # default environment; VERIFY_ON or --on over
 [opensandbox]
 api = "https://sandboxes.example.com/v1"
 key_cmd = "pass show opensandbox"  # or key = "…"
-image = "registry.example.com/verify-runner:v0.3.0@sha256:…"   # as bin/build image prints it
+image = "registry.example.com/verify-runner:v0.4.0@sha256:…"   # as bin/build image prints it
 buildkit = "tcp://buildkitd.example.svc:1234"   # a shared BuildKit: its cache outlives the sandboxes
 # server_proxy = true              # for a server without an ingress gateway: reach sandboxes through the server
 cpu = "4"
@@ -121,6 +125,13 @@ ttl_minutes = 60
 provider = "kubernetes"
 pod = "~/.config/verify/android-emulator.yaml"   # the emulator pod (NAME is replaced); needs kubectl, adb, maestro
 namespace = "android"
+
+[devices.mac]                      # for verify device mac
+provider = "tart"
+host = "me@my-mac.local"           # the Mac with Tart, by SSH
+base = "macos-base"                # a stopped VM to clone: this machine's SSH key, sudo without a password, the apps' tools
+tart = "tart"                      # its path there
+max = 2                            # macOS VMs at once on that Mac: Apple's license allows two
 ```
 
 The device itself is infrastructure, so it lives here and not in the app: an emulator pod with `/dev/kvm` and adb on
@@ -132,7 +143,7 @@ CI runners are throwaway already: use the local environment. The action puts the
 (Linux and macOS, x64 and arm64).
 
 ```yaml
-- uses: klosowsk/verify@v0.3.1
+- uses: klosowsk/verify@v0.4.0
 - run: bin/verify critical
 - uses: actions/upload-artifact@v4
   if: failure()

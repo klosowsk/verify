@@ -26,24 +26,26 @@ const READY = 15 * 60; // seconds a sandbox may wait for room in the quota
 
 async function create(cfg: Cfg, meta: Record<string, string>, ttlMinutes: number): Promise<Sandbox> {
   const connectionConfig = connection(cfg);
-  try {
-    return await Sandbox.create({
-      connectionConfig,
-      image: cfg.image,
-      entrypoint: ["/usr/local/bin/verify-runner"],
-      resource: { cpu: String(cfg.cpu ?? "4"), memory: cfg.memory ?? "8Gi" },
-      timeoutSeconds: ttlMinutes * 60,
-      metadata: { tool: "verify", host: hostname(), ...meta },
-      readyTimeoutSeconds: READY,
-    });
-  } catch (e) {
-    // The server gives up after a minute when the sandbox can't be scheduled yet (a full quota: other runs), but the
-    // sandbox stays and starts when there is room. So wait in line instead of failing.
-    const text = JSON.stringify(e, Object.getOwnPropertyNames(e));
-    const id = /POD_READY_TIMEOUT/.test(text) && text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
-    if (!id) throw e;
-    say("  waiting for room (other runs are using the quota)…");
-    return Sandbox.connect({ connectionConfig, sandboxId: id, readyTimeoutSeconds: READY });
+  const until = Date.now() + READY * 1000;
+  for (let waited = false; ; ) {
+    try {
+      return await Sandbox.create({
+        connectionConfig,
+        image: cfg.image,
+        entrypoint: ["/usr/local/bin/verify-runner"],
+        resource: { cpu: String(cfg.cpu ?? "4"), memory: cfg.memory ?? "8Gi" },
+        timeoutSeconds: ttlMinutes * 60,
+        metadata: { tool: "verify", host: hostname(), ...meta },
+        readyTimeoutSeconds: READY,
+      });
+    } catch (e) {
+      // The server gives up (and removes the sandbox) when it can't be scheduled within a minute: a full quota, other
+      // runs. So wait in line: ask again until there is room.
+      const text = JSON.stringify(e, Object.getOwnPropertyNames(e));
+      if (!/POD_READY_TIMEOUT|to be Running with IP/.test(text) || Date.now() > until) throw e;
+      if (!waited) { say("  waiting for room (other runs are using the quota)…"); waited = true; }
+      await Bun.sleep(10_000 + Math.random() * 20_000); // spread out, so waiting runs don't all ask at once
+    }
   }
 }
 

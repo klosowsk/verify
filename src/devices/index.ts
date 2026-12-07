@@ -2,6 +2,7 @@
 // the app's script (devices.<name>.script).
 import type { Config } from "../config";
 import { androidKubernetes } from "./android-kubernetes";
+import { macTart } from "./mac-tart";
 import type { Device } from "./device";
 import { script } from "./script";
 
@@ -9,6 +10,7 @@ export type { Device, DeviceContext } from "./device";
 
 const PROVIDERS: Record<string, (cfg: any) => Device> = {
   "android/kubernetes": androidKubernetes,
+  "mac/tart": macTart,
 };
 
 export function device(name: string, spec: any, cfg: Config): Device {

@@ -20,4 +20,6 @@ export interface Device {
   /** Leaves the device up, with the app installed and reaching the copy. */
   up(ctx: DeviceContext): Promise<number>;
   down(ctx: DeviceContext): Promise<number>;
+  /** A command on the device that's up, from the checkout (when the device has a shell, e.g. a Mac). */
+  exec?(ctx: DeviceContext, cmd: string[]): Promise<number>;
 }
