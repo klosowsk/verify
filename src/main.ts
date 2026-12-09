@@ -17,6 +17,7 @@ const HELP = `verify ${version} — a whole, throwaway copy of this app, tested
   verify [run] [suite…] [args…]   build, start, run the suites (default: the app's defaults), remove
                                    e.g. verify · verify e2e -g "signs in" · verify critical
   verify run --watch               the same, and a page that shows the browsers the suites open, live
+                                   (always: watch = true in the config, or VERIFY_WATCH=1)
   verify up [--ttl 2h]             leave one running, with a browser (playwright-cli attach --cdp=…)
   verify down                      remove it
   verify logs [service…] [-f]      its logs
@@ -38,7 +39,7 @@ const flag = (name: string) => { const i = argv.indexOf(name); if (i >= 0) argv.
 const cfg = config();
 const on = take("--on") ?? cfg.on;
 const json = flag("--json");
-const watch = flag("--watch");
+const watch = flag("--watch") || process.env.VERIFY_WATCH === "1" || cfg.watch === true;
 const ttlArg = take("--ttl");
 const ttl = ttlArg ? parseFloat(ttlArg) * (ttlArg.endsWith("h") ? 60 : 1) : cfg.opensandbox?.ttl_minutes ?? 60;
 

@@ -111,10 +111,10 @@ async function fetchResults(c: Contract, sbx: Sandbox) {
   rmSync(tgz, { force: true });
 }
 
-async function boot(c: Contract, cfg: Cfg, kind: string, ttl: number) {
+async function boot(c: Contract, cfg: Cfg, kind: string, ttl: number, extra: Record<string, string> = {}) {
   const t = Date.now();
   step(`opensandbox (${cfg.cpu ?? 4} CPU, ${cfg.memory ?? "8Gi"}, ${ttl} min)`);
-  const sbx = await create(cfg, { app: c.name, kind, checkout: cksum(c.root) }, ttl);
+  const sbx = await create(cfg, { app: c.name, kind, checkout: cksum(c.root), ...extra }, ttl);
   try {
     const d = await sh(sbx, "for i in $(seq 1 180); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; tail -20 /var/log/dockerd.log; exit 1", { quiet: true });
     if (d.code) throw new Error(`Docker did not start in sandbox ${sbx.id}:\n${d.text}`);
@@ -168,7 +168,7 @@ export function opensandbox(cfg: Config["opensandbox"]): Environment {
     async run(c, words, opts) {
       const cf = need();
       const t0 = Date.now();
-      const { sbx, seconds } = await boot(c, cf, "run", cf.ttl_minutes ?? 60);
+      const { sbx, seconds } = await boot(c, cf, "run", cf.ttl_minutes ?? 60, opts?.watch ? { watch: "1" } : {}); // watch: for the console
       const release = guard(sbx);
       try {
         if (opts?.watch) say(`  watch the browsers: ${await sbx.getEndpointUrl(WATCH_PORT)}/ (from when the suites start)`);

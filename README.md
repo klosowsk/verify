@@ -12,6 +12,7 @@ get the same results in `.verify/`.
 verify                            # the app's default suites: build, start, test, remove
 verify e2e -g "signs in"          # one suite; what follows goes to it (here, to Playwright)
 verify critical --on opensandbox  # somewhere else
+verify e2e --watch                # and a page that shows the browsers the tests open, live (Playwright suites)
 verify up                         # leave one running, with a browser: playwright-cli attach --cdp=…
 verify logs api                   # …its logs; verify exec api <cmd>; verify down
 verify device android             # the app on a throwaway Android emulator, against its copy (wherever it runs)
@@ -110,6 +111,7 @@ environment, so the same device works with a local copy or a sandbox. The app sa
 
 ```toml
 on = "local"                       # default environment; VERIFY_ON or --on override it
+watch = false                      # true: every run as with --watch (or VERIFY_WATCH=1); tests run ~30% slower
 
 [opensandbox]
 api = "https://sandboxes.example.com/v1"

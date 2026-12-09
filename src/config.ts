@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 export type Config = {
   on: string; // the default environment; VERIFY_ON or --on override it
+  watch?: boolean; // every run as with --watch (VERIFY_WATCH=1 too)
   opensandbox?: {
     api: string; // http(s)://<server>/v1 of an OpenSandbox server that allows privileged sandboxes
     key?: string; // its API key, or
