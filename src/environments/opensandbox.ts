@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { Config } from "../config";
 import type { Contract } from "../contract";
 import { cksum, clearResults, out, q, resultsDir, say, secs, step } from "../util";
+import { WATCH_PORT } from "../watch";
 import type { Environment, Result, Up } from "./environment";
 
 type Cfg = NonNullable<Config["opensandbox"]>;
@@ -164,13 +165,14 @@ export function opensandbox(cfg: Config["opensandbox"]): Environment {
   return {
     name: "opensandbox",
 
-    async run(c, words) {
+    async run(c, words, opts) {
       const cf = need();
       const t0 = Date.now();
       const { sbx, seconds } = await boot(c, cf, "run", cf.ttl_minutes ?? 60);
       const release = guard(sbx);
       try {
-        const r = await sh(sbx, inside(cf, ["run", ...words]), { timeoutMin: cf.ttl_minutes ?? 60 });
+        if (opts?.watch) say(`  watch the browsers: ${await sbx.getEndpointUrl(WATCH_PORT)}/ (from when the suites start)`);
+        const r = await sh(sbx, inside(cf, ["run", ...(opts?.watch ? ["--watch"] : []), ...words]), { timeoutMin: cf.ttl_minutes ?? 60 });
         step("results");
         await fetchResults(c, sbx);
         const f = join(resultsDir(c.root), "verify.json");

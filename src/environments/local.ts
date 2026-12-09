@@ -3,16 +3,20 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pickSuites, type Contract } from "../contract";
 import { cksum, clearResults, has, out, resultsDir, run, say, secs, stateDir, step } from "../util";
+import { prepareWatch, WATCH_PORT } from "../watch";
 import type { Environment, Result, Up } from "./environment";
 
 const env = (project: string) => ({ COMPOSE_PROJECT_NAME: project, VERIFY_IMAGE: project, COMPOSE_PROGRESS: process.env.VERIFY_PROGRESS ?? "quiet" });
 const exposed = (c: Contract) => join(stateDir(c.root), "expose.compose.yaml");
-const compose = (c: Contract) => [
-  "docker", "compose", "-f", c.file, ...(existsSync(exposed(c)) ? ["-f", exposed(c)] : []), ...c.profiles.flatMap((p) => ["--profile", p]),
+// Extra compose files of a run (verify run --watch), by compose project.
+const extraFiles: Record<string, string[]> = {};
+const compose = (c: Contract, project?: string) => [
+  "docker", "compose", "-f", c.file, ...(existsSync(exposed(c)) ? ["-f", exposed(c)] : []),
+  ...(extraFiles[project ?? ""] ?? []).flatMap((f) => ["-f", f]), ...c.profiles.flatMap((p) => ["--profile", p]),
 ];
 const dc = (c: Contract, project: string, args: string[], extra: { tee?: string; quiet?: boolean; env?: Record<string, string> } = {}) =>
-  run([...compose(c), ...args], { cwd: c.root, ...extra, env: { ...env(project), ...extra.env } });
-const dcOut = (c: Contract, project: string, args: string[]) => out([...compose(c), ...args], { env: env(project), cwd: c.root });
+  run([...compose(c, project), ...args], { cwd: c.root, ...extra, env: { ...env(project), ...extra.env } });
+const dcOut = (c: Contract, project: string, args: string[]) => out([...compose(c, project), ...args], { env: env(project), cwd: c.root });
 
 // One per checkout, so several checkouts of an app can each have theirs up.
 const upProject = (c: Contract) => `${c.name}-qa-${cksum(c.root)}`;
@@ -64,11 +68,16 @@ function published(c: Contract, project: string): Record<string, number> {
 export const local: Environment = {
   name: "local",
 
-  async run(c, words) {
+  async run(c, words, opts) {
     const { suites, args } = pickSuites(c, words);
     const project = `${c.name}-verify-${process.pid}`;
     const dir = resultsDir(c.root);
     clearResults(c.root);
+    if (opts?.watch) {
+      const watched = suites.filter((s) => s.command).map((s) => s.service);
+      if (!watched.length) say("  --watch: no chosen suite has a command in x-verify: nothing to watch");
+      else extraFiles[project] = [prepareWatch(c, dir, watched)];
+    }
     const t0 = Date.now();
     const res: Result = { app: c.name, on: process.env.VERIFY_INSIDE ?? "local", ok: false, seconds: 0, phases: [] };
     const phase = async (name: string, f: () => Promise<number>) => {
@@ -84,6 +93,12 @@ export const local: Environment = {
     try {
       if (await phase("building", () => build(c, project, toBuild(c, suites.map((s) => s.service))))) return res;
       if (await phase("starting", () => dc(c, project, ["up", "-d", "--wait", "--no-build", ...c.start]))) return res;
+      // Inside a sandbox the outer verify prints the gateway's address instead.
+      if (extraFiles[project] && !process.env.VERIFY_INSIDE) {
+        const port = published(c, project)[WATCH_PORT];
+        const host = out(["sh", "-c", "ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i==\"src\") print $(i+1)}'"]) || "127.0.0.1";
+        if (port) say(`  watch the browsers: http://${host}:${port}/`);
+      }
       let failed = false;
       for (const s of suites) {
         if (interrupted) break;
@@ -104,6 +119,7 @@ export const local: Environment = {
     } finally {
       await dc(c, project, ["logs", "--no-color", ...c.logs], { tee: join(dir, "services.log"), quiet: true });
       await clean(c, project);
+      delete extraFiles[project];
       res.seconds = secs(t0);
       writeFileSync(join(dir, "verify.json"), JSON.stringify(res, null, 2));
       say(res.ok ? `✓ verified in ${res.seconds}s` : `✗ failed after ${res.seconds}s: see .verify/`);

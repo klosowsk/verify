@@ -19,12 +19,15 @@ export type Up = {
   login?: string;
 };
 
+// watch: the browsers the suites open, live on a page (watch.ts).
+export type RunOptions = { watch?: boolean };
+
 export type Running = { on: string; name: string; status: string };
 
 export interface Environment {
   readonly name: string;
   /** Builds, starts and tests a copy, then removes it, also on failure. `words` as typed (suites, then args). */
-  run(c: Contract, words: string[]): Promise<Result>;
+  run(c: Contract, words: string[], opts?: RunOptions): Promise<Result>;
   /** Leaves a copy running, with the app's browser if it has one, for `ttlMinutes` where that applies. */
   up(c: Contract, ttlMinutes: number): Promise<Up>;
   down(c: Contract, up: Up): Promise<void>;

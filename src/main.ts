@@ -16,6 +16,7 @@ const HELP = `verify ${version} — a whole, throwaway copy of this app, tested
 
   verify [run] [suite…] [args…]   build, start, run the suites (default: the app's defaults), remove
                                    e.g. verify · verify e2e -g "signs in" · verify critical
+  verify run --watch               the same, and a page that shows the browsers the suites open, live
   verify up [--ttl 2h]             leave one running, with a browser (playwright-cli attach --cdp=…)
   verify down                      remove it
   verify logs [service…] [-f]      its logs
@@ -37,6 +38,7 @@ const flag = (name: string) => { const i = argv.indexOf(name); if (i >= 0) argv.
 const cfg = config();
 const on = take("--on") ?? cfg.on;
 const json = flag("--json");
+const watch = flag("--watch");
 const ttlArg = take("--ttl");
 const ttl = ttlArg ? parseFloat(ttlArg) * (ttlArg.endsWith("h") ? 60 : 1) : cfg.opensandbox?.ttl_minutes ?? 60;
 
@@ -54,7 +56,7 @@ async function main(): Promise<number> {
       const c = load(root());
       const { suites, args } = pickSuites(c, argv); // validates before anything starts
       say(`verify ${c.name}: ${suites.map((s) => s.name).join(", ")}${args.length ? ` (${args.join(" ")})` : ""} on ${process.env.VERIFY_INSIDE ?? on}`);
-      const r = await environment(on, cfg).run(c, argv);
+      const r = await environment(on, cfg).run(c, argv, { watch });
       emit(r);
       return r.ok ? 0 : 1;
     }
