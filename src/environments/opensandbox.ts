@@ -196,6 +196,9 @@ export function opensandbox(cfg: Config["opensandbox"]): Environment {
         if (r.code) throw new Error("verify up failed inside the sandbox");
         const j: Up = JSON.parse(r.text.split("\n").filter((l) => l.startsWith("{")).pop() ?? "{}");
         const u: Up = { on: "opensandbox", id: sbx.id, project: j.project, ports: j.ports ?? {}, open: c.open, login: c.login };
+        // For the console, which links the copy once it's up. A label can't hold a URL, so only the port.
+        const port = c.open && u.ports[new URL(c.open).port];
+        if (port) await sbx.patchMetadata({ "open-port": String(port) }).catch((e) => say(`  no link in the console: ${(e as Error).message}`));
         if (c.browser && u.ports[c.browser.port]) u.cdp = await devtools(await sbx.getEndpointUrl(u.ports[c.browser.port]));
         return u;
       } catch (e) {
